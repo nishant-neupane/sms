@@ -55,7 +55,7 @@ export default function Login() {
         email: data.user?.email,
       });
 
-      router.push("/");
+      router.push("/dashboard");
     } catch (error) {
       setError(error.message || "Login failed. Please try again.");
     } finally {
@@ -89,7 +89,7 @@ export default function Login() {
           email: data.user?.email || email,
         });
 
-        router.push("/");
+        router.push("/dashboard");
       }
     } catch (error) {
       console.error("Signup failed:", error);
@@ -106,9 +106,6 @@ export default function Login() {
   const handleGoogleSignup = () => {
     window.location.href = `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/login/google-oauth2/?signup=true`;
   };
-  const handleOrganizationSignup = () => {
-    window.location.href = `/signup`;
-  };
 
   return (
     <AuthLayout>
@@ -120,7 +117,7 @@ export default function Login() {
             </div>
             <div>
               <button
-                onClick={() => handleOrganizationSignup()}
+                onClick={() => router.push("/org-login")}
                 className="font-epilogue font-medium text-sm text-black tracking-wide cursor-pointer"
               >
                 Sign in as <span className="font-semibold">Organization</span>

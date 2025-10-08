@@ -44,10 +44,13 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Removed OTP fields
+    availableBalance: {
+      type: Number,
+      default: 0,
+    },
     isVerified: {
       type: Boolean,
-      default: true, // Set to true by default since no OTP verification
+      default: true, 
     },
 
     bg_image: {

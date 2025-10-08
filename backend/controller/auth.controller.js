@@ -5,6 +5,7 @@ const Profile = require("../models/profile.model");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
+// SIGNUP
 exports.signup = async (req, res) => {
   try {
     const { full_name, email, password, role, organizationName } = req.body;
@@ -22,7 +23,6 @@ exports.signup = async (req, res) => {
         .json({ status: 409, message: "Email already in use" });
     }
 
-    // Validate role against enum values
     const validRoles = ["user", "organization", "admin"];
     if (!validRoles.includes(role)) {
       return res.status(400).json({
@@ -31,58 +31,49 @@ exports.signup = async (req, res) => {
       });
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user (automatically verified without OTP)
     const user = await User.create({
       full_name,
       email,
       password: hashedPassword,
       role,
       organizationName: role === "organization" ? organizationName : full_name,
-      isVerified: true, // Direct verification without OTP
+      isVerified: true, // Direct verification
     });
 
-    // Create profile
+    // Create profile with isVerified
     const profile = await Profile.create({
       user: user._id,
-      full_name: full_name,
+      full_name,
+      email,
       contact_number: "",
-      resume_url: "",
-      profile_picture: "",
-      skills: [],
-      experience: "",
-      education: "",
+      organization: role === "organization" ? organizationName : "",
+      location: "",
+      subscribed: true,
+      isVerified: true, // store verification status in profile too
     });
 
-    // Link profile to user
     user.profile = profile._id;
     await user.save();
 
-    // Generate JWT token
     const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, {
       expiresIn: "7d",
     });
 
-    // Set cookies
     const cookieOptions = {
       httpOnly: false,
       secure: process.env.NODE_ENV === "production",
       sameSite: "Strict",
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     };
 
     res.cookie("token", token, cookieOptions);
-    res.cookie("role", user.role, { ...cookieOptions, httpOnly: false });
-    res.cookie("user_id", user._id.toString(), {
-      ...cookieOptions,
-      httpOnly: false,
-    });
-    res.cookie("full_name", user.full_name, {
-      ...cookieOptions,
-      httpOnly: false,
-    });
+    res.cookie("role", user.role, cookieOptions);
+    res.cookie("user_id", user._id.toString(), cookieOptions);
+    res.cookie("full_name", user.full_name, cookieOptions);
+    res.cookie("email", user.email, cookieOptions);
+    res.cookie("verified", user.isVerified, cookieOptions);
 
     return res.status(201).json({
       status: 201,
@@ -93,19 +84,17 @@ exports.signup = async (req, res) => {
         email: user.email,
         role: user.role,
         organizationName: user.organizationName,
+        isVerified: user.isVerified,
       },
     });
   } catch (err) {
     console.error("Signup error:", err);
 
-    // Handle mongoose validation errors
     if (err.name === "ValidationError") {
-      const errors = Object.values(err.errors).map((error) => error.message);
-      return res.status(400).json({
-        status: 400,
-        message: "Validation error",
-        errors,
-      });
+      const errors = Object.values(err.errors).map((e) => e.message);
+      return res
+        .status(400)
+        .json({ status: 400, message: "Validation error", errors });
     }
 
     return res
@@ -114,17 +103,15 @@ exports.signup = async (req, res) => {
   }
 };
 
-// LOGIN (updated to remove OTP verification check)
+// LOGIN
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).populate("profile");
     if (!user) {
       return res.status(404).json({ status: 404, message: "User not found" });
     }
-
-    // Removed OTP verification check since we're not using OTP anymore
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
@@ -144,18 +131,16 @@ exports.login = async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     };
 
-    // Set cookies
     res.cookie("token", token, cookieOptions);
-    res.cookie("role", user.role, { ...cookieOptions, httpOnly: false });
-    res.cookie("user_id", user._id.toString(), {
-      ...cookieOptions,
-      httpOnly: false,
-    });
-    res.cookie("full_name", user.full_name, {
-      ...cookieOptions,
-      httpOnly: false,
-    });
-    res.cookie("email", user.email, { ...cookieOptions, httpOnly: false });
+    res.cookie("role", user.role, cookieOptions);
+    res.cookie("user_id", user._id.toString(), cookieOptions);
+    res.cookie("full_name", user.full_name, cookieOptions);
+    res.cookie("email", user.email, cookieOptions);
+    res.cookie(
+      "verified",
+      user.profile?.isVerified || user.isVerified,
+      cookieOptions
+    );
 
     return res.status(200).json({
       status: 200,
@@ -163,9 +148,10 @@ exports.login = async (req, res) => {
       token,
       user: {
         id: user._id,
-        name: user.full_name,
+        full_name: user.full_name,
         email: user.email,
         role: user.role,
+        isVerified: user.profile?.isVerified,
       },
     });
   } catch (err) {
@@ -176,20 +162,21 @@ exports.login = async (req, res) => {
   }
 };
 
-// Remove OTP verification endpoints since we're not using OTP
-
+// LOGOUT
 exports.logout = async (req, res) => {
   res.clearCookie("token");
   res.clearCookie("role");
   res.clearCookie("user_id");
   res.clearCookie("full_name");
   res.clearCookie("email");
+  res.clearCookie("verified");
 
   return res
     .status(200)
     .json({ status: 200, message: "Logged out successfully" });
 };
 
+// CHANGE PASSWORD
 exports.changePassword = async (req, res) => {
   try {
     const userId = req.user.id;

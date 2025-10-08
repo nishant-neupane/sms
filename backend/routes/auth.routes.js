@@ -13,6 +13,15 @@ router.post("/signup", signup);
 router.post("/login", login);
 router.post("/logout", logout);
 router.post("/change-password", protect, changePassword);
-// Remove OTP-related routes since we're not using OTP anymore
-
+router.get("/profile", protect, (req, res) => {
+  res.json({
+    user: {
+      id: req.user._id,
+      full_name: req.user.full_name,
+      email: req.user.email,
+      role: req.user.role,
+      isVerified: req.user.isVerified,
+    },
+  });
+});
 module.exports = router;

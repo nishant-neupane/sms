@@ -33,13 +33,14 @@ exports.signup = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // Create user WITHOUT isVerified field
     const user = await User.create({
       full_name,
       email,
       password: hashedPassword,
       role,
       organizationName: role === "organization" ? organizationName : full_name,
-      isVerified: true, // Direct verification
+      // Remove isVerified from user creation
     });
 
     // Create profile with isVerified
@@ -51,7 +52,7 @@ exports.signup = async (req, res) => {
       organization: role === "organization" ? organizationName : "",
       location: "",
       subscribed: true,
-      isVerified: true, // store verification status in profile too
+      isVerified: true, // Verification status only in profile
     });
 
     user.profile = profile._id;
@@ -73,7 +74,7 @@ exports.signup = async (req, res) => {
     res.cookie("user_id", user._id.toString(), cookieOptions);
     res.cookie("full_name", user.full_name, cookieOptions);
     res.cookie("email", user.email, cookieOptions);
-    res.cookie("verified", user.isVerified, cookieOptions);
+    res.cookie("verified", profile.isVerified, cookieOptions); // Use profile isVerified
 
     return res.status(201).json({
       status: 201,
@@ -84,7 +85,7 @@ exports.signup = async (req, res) => {
         email: user.email,
         role: user.role,
         organizationName: user.organizationName,
-        isVerified: user.isVerified,
+        isVerified: profile.isVerified, // Return profile verification status
       },
     });
   } catch (err) {
@@ -131,16 +132,15 @@ exports.login = async (req, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     };
 
+    // Use profile's isVerified, fallback to false if not found
+    const isVerified = user.profile?.isVerified || false;
+
     res.cookie("token", token, cookieOptions);
     res.cookie("role", user.role, cookieOptions);
     res.cookie("user_id", user._id.toString(), cookieOptions);
     res.cookie("full_name", user.full_name, cookieOptions);
     res.cookie("email", user.email, cookieOptions);
-    res.cookie(
-      "verified",
-      user.profile?.isVerified || user.isVerified,
-      cookieOptions
-    );
+    res.cookie("verified", isVerified, cookieOptions);
 
     return res.status(200).json({
       status: 200,
@@ -151,7 +151,7 @@ exports.login = async (req, res) => {
         full_name: user.full_name,
         email: user.email,
         role: user.role,
-        isVerified: user.profile?.isVerified,
+        isVerified: isVerified, // Always use profile verification status
       },
     });
   } catch (err) {
